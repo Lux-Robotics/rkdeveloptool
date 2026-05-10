@@ -3393,7 +3393,7 @@ int main(int argc, char* argv[])
 
 	if(stat(strConfigFile.c_str(), &statBuf) < 0) {
 		if (g_pLogObject) {
-			g_pLogObject->Record("Error: failed to stat config.ini, err=%d", errno);
+			//g_pLogObject->Record("Error: failed to stat config.ini, err=%d", errno);
 		}
 	} else if (S_ISREG(statBuf.st_mode)) {
 		parse_config_file(strConfigFile.c_str(), g_ConfigItemVec);
