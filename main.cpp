@@ -3355,6 +3355,11 @@ bool handle_command(int argc, char* argv[], CRKScan *pScan)
 
 int main(int argc, char* argv[])
 {
+	// Unbuffered stdout so progress (printf without fflush) is visible when
+	// the tool is run with stdout piped (e.g. by Rockchip Universal Imager).
+	// Terminals use line buffering by default; pipes use full block buffering.
+	setvbuf(stdout, NULL, _IONBF, 0);
+
 	CRKScan *pScan = NULL;
 	int ret;
 	char szProgramProcPath[100];
