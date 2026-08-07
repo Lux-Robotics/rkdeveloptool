@@ -44,6 +44,7 @@ void usage()
 	printf("\r\n---------------------Tool Usage ---------------------\r\n");
 	printf("Help:\t\t\t-h or --help\r\n");
 	printf("Version:\t\t-v or --version\r\n");
+	printf("SelectDevice:\t\t-l or --location <LocationID> (before command; see 'ld')\r\n");
 	printf("ListDevice:\t\tld\r\n");
 	printf("DownloadBoot:\t\tdb <Loader>\r\n");
 	printf("UpgradeLoader:\t\tul <Loader>\r\n");
@@ -3087,7 +3088,7 @@ void list_device(CRKScan *pScan)
 			strDevType = "Loader";
 		else
 			strDevType = "Unknown";
-		printf("DevNo=%d\tVid=0x%x,Pid=0x%x,LocationID=%x\t%s\r\n",i+1,desc.usVid,
+		printf("DevNo=%d\tVid=0x%x,Pid=0x%x,LocationID=0x%x\t%s\r\n",i+1,desc.usVid,
 		       desc.usPid,desc.uiLocationID,strDevType.c_str());
 	}
 	
@@ -3097,7 +3098,6 @@ void list_device(CRKScan *pScan)
 bool handle_command(int argc, char* argv[], CRKScan *pScan)
 {
 	string strCmd;
-	strCmd = argv[1];
 	ssize_t cnt;
 	bool bRet,bSuccess = false;
 	char *s;
@@ -3107,6 +3107,35 @@ bool handle_command(int argc, char* argv[], CRKScan *pScan)
 	u64 lba, lba_end;
 	u32 part_size, part_offset;
 
+	// Global option: select a specific device by LocationID (as printed by `ld`)
+	// when more than one rockusb device is attached. Must precede the command,
+	// e.g.  rkdeveloptool -l 0x1d db loader.bin
+	bool bHasLocation = false;
+	UINT uiSelectedLocation = 0;
+	while ((argc >= 2) &&
+	       (strcmp(argv[1], "-l") == 0 || strcmp(argv[1], "--location") == 0)) {
+		if (argc < 3) {
+			printf("Option %s requires a LocationID argument (see 'ld').\r\n", argv[1]);
+			return false;
+		}
+		char *pszEnd;
+		uiSelectedLocation = (UINT)strtoul(argv[2], &pszEnd, 0);
+		if (*pszEnd) {
+			printf("Invalid LocationID '%s', please check 'ld' output.\r\n", argv[2]);
+			return false;
+		}
+		bHasLocation = true;
+		// Consume the option so the command parsing below sees argv[1] as the
+		// command, exactly as it did without a selector.
+		argv += 2;
+		argc -= 2;
+	}
+	if (argc < 2) {
+		usage();
+		return true;
+	}
+
+	strCmd = argv[1];
 	transform(strCmd.begin(), strCmd.end(), strCmd.begin(), (int(*)(int))toupper);
 	s = (char*)strCmd.c_str();
 	for(i = 0; i < (int)strlen(s); i++)
@@ -3148,15 +3177,33 @@ bool handle_command(int argc, char* argv[], CRKScan *pScan)
 		NORMAL_COLOR_ATTR;
 		printf("\r\n");
 		return bSuccess;
+	}
+
+	int iDevPos;
+	if (bHasLocation) {
+		// Target the device at the requested LocationID, regardless of how many
+		// are attached.
+		iDevPos = pScan->GetPos(uiSelectedLocation);
+		if (iDevPos < 0) {
+			ERROR_COLOR_ATTR;
+			printf("Did not find a rockusb device with LocationID=0x%x, please check 'ld'!", uiSelectedLocation);
+			NORMAL_COLOR_ATTR;
+			printf("\r\n");
+			return bSuccess;
+		}
 	} else if (cnt > 1) {
+		// Preserve the original single-device safety: refuse to guess, but point
+		// at the selector rather than telling the user to unplug everything.
 		ERROR_COLOR_ATTR;
-		printf("Found too many rockusb devices, please plug devices out!");
+		printf("Found too many rockusb devices, specify one with -l <LocationID> (see 'ld')!");
 		NORMAL_COLOR_ATTR;
 		printf("\r\n");
 		return bSuccess;
+	} else {
+		iDevPos = 0;
 	}
 
-	bRet = pScan->GetDevice(dev, 0);
+	bRet = pScan->GetDevice(dev, iDevPos);
 	if (!bRet) {
 		ERROR_COLOR_ATTR;
 		printf("Getting information about rockusb device failed!");
